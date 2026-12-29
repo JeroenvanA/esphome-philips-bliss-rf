@@ -15,8 +15,8 @@ static const char *const TAG = "bliss_rf";
 static const uint8_t SYNC_LAST = 0x7B;           // fourth sync word byte, first payload byte
 static const uint8_t FRAME_LENGTH = 0x0A;        // value of the length byte
 static const uint32_t PROBE_INTERVAL = 5000;     // ms between attempts to find the nRF24
-static const uint32_t REPLY_WINDOW = 12;         // ms to listen between two bursts
-static const uint32_t GIVE_UP_AFTER = 2000;      // ms without a reply
+static const uint32_t REPLY_WINDOW = 30;         // ms to listen between two bursts; replies can take about 17 ms
+static const uint32_t GIVE_UP_AFTER = 3000;      // ms without a reply
 static const uint32_t REQUEST_GAP = 100;         // ms between two key presses
 static const uint32_t OWN_ECHO_WINDOW = 3000;    // ms in which our own counters are not a remote
 static const uint32_t TIMER_MARGIN = 10000;      // ms
@@ -192,6 +192,7 @@ void BlissRF::loop() {
       return;
     this->state_.counter++;
     this->started_ = now;
+    this->bursts_ = 0;
     this->busy_ = true;
   }
 
@@ -206,6 +207,8 @@ void BlissRF::loop() {
   this->own_counter_time_[this->state_.counter] = now;
   this->radio_send_(payload, sizeof(payload));
   this->last_burst_ = millis();
+  this->burst_time_ = this->last_burst_ - now;
+  this->bursts_++;
 }
 
 void BlissRF::build_frame_(uint8_t *frame) const {
@@ -298,8 +301,8 @@ void BlissRF::confirmed_() {
 }
 
 void BlissRF::give_up_() {
-  ESP_LOGW(TAG, "No reply to %s %u, does the fan have power?", command_name(this->current_.command),
-           this->current_.value);
+  ESP_LOGW(TAG, "No reply to %s %u after %u bursts of %u ms, does the fan have power?",
+           command_name(this->current_.command), this->current_.value, this->bursts_, (unsigned) this->burst_time_);
   this->busy_ = false;
   this->calibrate_brightness_ = this->calibrate_color_ = 0;
   this->buttons_.clear();

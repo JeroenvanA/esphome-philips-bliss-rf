@@ -164,7 +164,8 @@ class BlissRF : public Component,
   bool busy_{false};
   Request current_{};
   Origin origin_{Origin::ENTITY};
-  uint32_t started_{0}, last_burst_{0}, last_done_{0};
+  uint32_t started_{0}, last_burst_{0}, last_done_{0}, burst_time_{0};
+  uint16_t bursts_{0};
   std::deque<Request> buttons_;
   uint8_t calibrate_brightness_{0}, calibrate_color_{0};
   uint32_t own_counter_time_[256]{};  // when we used each counter value ourselves
