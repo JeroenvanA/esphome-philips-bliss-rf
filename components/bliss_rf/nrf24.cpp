@@ -2,6 +2,10 @@
 // no hardware CRC. The first three sync word bytes serve as the address; the rest is payload.
 #include "bliss_rf.h"
 
+#include <cstring>
+
+#include "esphome/core/hal.h"
+
 namespace esphome {
 namespace bliss_rf {
 
@@ -27,23 +31,29 @@ static const uint8_t FLUSH_RX = 0xE2;
 
 // Sync word 8C 42 F3 on air, least significant byte first; AA AA is extra preamble when sending
 static const uint8_t ADDRESS[5] = {0xF3, 0x42, 0x8C, 0xAA, 0xAA};
-static const uint8_t BURST_ROUNDS = 16;  // one burst takes about 35 ms with four channels
+static const uint8_t BURST_ROUNDS = 16;
+// The fan replies once, shortly after it accepts a packet. A longer burst would drown out that reply.
+static const uint32_t MAX_BURST_TIME = 35;  // ms
 
+// Every SPI call has a fixed overhead that is much longer than one byte, so send whole buffers at once
 uint8_t BlissRF::read_register_(uint8_t reg) {
+  uint8_t buffer[2] = {reg, 0xFF};
   this->enable();
-  this->transfer_byte(reg);
-  uint8_t value = this->transfer_byte(0xFF);
+  this->transfer_array(buffer, sizeof(buffer));
   this->disable();
-  return value;
+  return buffer[1];
 }
 
 void BlissRF::write_register_(uint8_t reg, uint8_t value) { this->write_buffer_(W_REGISTER | reg, &value, 1); }
 
 void BlissRF::write_buffer_(uint8_t command, const uint8_t *data, size_t len) {
+  uint8_t buffer[1 + PAYLOAD];
+  len = len > PAYLOAD ? PAYLOAD : len;
+  buffer[0] = command;
+  if (len > 0)
+    memcpy(buffer + 1, data, len);
   this->enable();
-  this->transfer_byte(command);
-  for (size_t i = 0; i < len; i++)
-    this->transfer_byte(data[i]);
+  this->write_array(buffer, 1 + len);
   this->disable();
 }
 
@@ -90,11 +100,13 @@ void BlissRF::radio_listen_() {
 bool BlissRF::radio_read_(uint8_t *payload) {
   if (this->read_register_(REG_FIFO_STATUS) & 0x01)
     return false;
+  uint8_t buffer[1 + PAYLOAD];
+  memset(buffer, 0xFF, sizeof(buffer));
+  buffer[0] = R_RX_PAYLOAD;
   this->enable();
-  this->transfer_byte(R_RX_PAYLOAD);
-  for (size_t i = 0; i < PAYLOAD; i++)
-    payload[i] = this->transfer_byte(0xFF);
+  this->transfer_array(buffer, sizeof(buffer));
   this->disable();
+  memcpy(payload, buffer + 1, PAYLOAD);
   this->write_register_(REG_STATUS, 0x40);
   return true;
 }
@@ -105,7 +117,8 @@ void BlissRF::radio_send_(const uint8_t *payload, size_t len) {
   this->write_register_(REG_SETUP_AW, 0x03);  // 5-byte address
   this->write_buffer_(W_REGISTER | REG_TX_ADDR, ADDRESS, 5);
   this->radio_command_(FLUSH_TX);
-  for (uint8_t round = 0; round < BURST_ROUNDS; round++) {
+  const uint32_t start = millis();
+  for (uint8_t round = 0; round < BURST_ROUNDS && millis() - start < MAX_BURST_TIME; round++) {
     for (uint8_t channel : this->channels_) {
       this->write_register_(REG_RF_CH, channel);
       this->write_register_(REG_STATUS, 0x70);
