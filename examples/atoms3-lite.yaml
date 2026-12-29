@@ -1,0 +1,79 @@
+# M5Stack AtomS3 Lite with an nRF24L01+ module on its adapter board
+esphome:
+  name: bedroom-fan
+  friendly_name: Bedroom fan
+
+esp32:
+  variant: esp32s3
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+logger:
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+external_components:
+  - source: github://JeroenvanA/esphome-philips-bliss-rf
+
+spi:
+  clk_pin: GPIO5
+  mosi_pin: GPIO6
+  miso_pin: GPIO7
+
+bliss_rf:
+  cs_pin: GPIO8
+  ce_pin: GPIO38
+  # Install once without this line, press a key on your remote and copy the id from the log
+  # remote_id: [0x00, 0x00, 0x00, 0x00, 0x00]
+
+light:
+  - platform: bliss_rf
+    name: "Light"
+    icon: mdi:ceiling-light
+
+fan:
+  - platform: bliss_rf
+    name: "Fan"
+    icon: mdi:ceiling-fan
+
+binary_sensor:
+  - platform: bliss_rf
+    name: "Reachable"
+
+button:
+  - platform: bliss_rf
+    type: night_light
+    name: "Night light"
+    icon: mdi:weather-night
+  - platform: bliss_rf
+    type: timer_1h
+    name: "Timer 1 hour"
+    icon: mdi:timer-outline
+  - platform: bliss_rf
+    type: timer_2h
+    name: "Timer 2 hours"
+    icon: mdi:timer-outline
+  - platform: bliss_rf
+    type: timer_4h
+    name: "Timer 4 hours"
+    icon: mdi:timer-outline
+  - platform: bliss_rf
+    type: calibrate_light
+    name: "Calibrate light"
+    icon: mdi:sync
+    entity_category: config
+  - platform: bliss_rf
+    type: flip_light_state
+    name: "Flip light state"
+    icon: mdi:swap-horizontal
+    entity_category: config
+  - platform: bliss_rf
+    type: flip_direction_state
+    name: "Flip direction state"
+    icon: mdi:swap-horizontal
+    entity_category: config
